@@ -10,7 +10,8 @@ rule Trade_HistoricalInterpolated:
         trade1 = 'data/variables/Trade/TRADHIST_BITRADE_BITARIFF_1.xlsx' ,
         trade2 = 'data/variables/Trade/TRADHIST_BITRADE_BITARIFF_2.xlsx' ,
         trade3 = 'data/variables/Trade/TRADHIST_BITRADE_BITARIFF_3.xlsx' ,
-        antmaps_pol = 'data/distribution/AntmapsPolGeneral.RData'
+        antmaps_pol = 'data/distribution/AntmapsPolGeneral.RData' ,
+        territories = 'config/dependent_territories.csv'
 
     output:
         out='results/variables/Trade_HistoricalInterpolated.csv'
@@ -28,6 +29,7 @@ rule Trade_HistoricalInterpolated:
         {input.trade2} \
         {input.trade3} \
         {input.antmaps_pol} \
+        {input.territories} \
         {output.out} \
         >{log.out} 2> {log.err}
         """

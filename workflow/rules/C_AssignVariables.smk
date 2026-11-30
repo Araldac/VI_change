@@ -75,7 +75,8 @@ rule add_Trade:
     '''
     input:
         occurrences = 'results/species/AssignVariables/{sp}_PA_B.csv' ,
-        sumimport = 'results/variables/Trade_{sp}_SumImports.csv'
+        sumimport = 'results/variables/Trade_{sp}_SumImports.csv' ,
+        territories = 'config/dependent_territories.csv'
 
     output:
         out='results/species/AssignVariables/{sp}_PA_B_T.csv'
@@ -92,6 +93,7 @@ rule add_Trade:
         Rscript workflow/scripts/AssignVariables/add_Trade.R \
         {input.occurrences} \
         {input.sumimport} \
+        {input.territories} \
         {output.out} \
         >{log.out} 2> {log.err}
         """

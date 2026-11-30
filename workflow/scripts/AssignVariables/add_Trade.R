@@ -9,7 +9,8 @@
 args <- commandArgs(trailingOnly = TRUE)
 occurrences <-args[1]
 sumimport <- args[2]
-output <- args[3]
+territories <- args[3] # territories that belong to another country, and that country
+output <- args[4]
 
 
 ################################################################################
@@ -56,7 +57,7 @@ LH_C_B$ISO[LH_C_B$ISO == "NA"] <- NA
  LH_C_B$ISO[LH_C_B$BEN== "BEN20345"]<-"PNG" #Bismark archipelago as papua new guinea
  LH_C_B$ISO[LH_C_B$BEN== "BEN20607"]<-"PNG" #Trobriand islands aS papua new guinea
  LH_C_B$ISO[LH_C_B$BEN== "BEN20569"]<-"LA" #Lesser Antilles islands
- LH_C_B$ISO[LH_C_B$BEN== "BEN20126"]<- NA #Europa Island (uninhabited )
+ LH_C_B$ISO[LH_C_B$BEN== "BEN20126"]<-"ATF" #Europa Island: French Southern Territories (merged with France below)
 
  # Other island regions with no country code in Antmaps (ISO "NA"), assigned to their country as above.
  # Without this they get no trade value, and since most of their points are presences,
@@ -85,14 +86,54 @@ LH_C_B$ISO[LH_C_B$ISO == "NA"] <- NA
  LH_C_B$ISO[LH_C_B$BEN== "BEN20577"]<-"PYF" #Marquesas Islands as French Polynesia
  LH_C_B$ISO[LH_C_B$BEN== "BEN20609"]<-"PYF" #Tuamotu Islands as French Polynesia
  # Mascarene Islands: Reunion lies west of 56.5 E, Mauritius and Rodrigues east of it
- # (as for French Guiana, the trade data have no separate values for Reunion after 1996)
- LH_C_B$ISO[LH_C_B$BEN== "BEN20578" & LH_C_B$decimallongitude <  56.5]<-"REU" #Reunion
+ LH_C_B$ISO[LH_C_B$BEN== "BEN20578" & LH_C_B$decimallongitude <  56.5]<-"REU" #Reunion (merged with France below)
  LH_C_B$ISO[LH_C_B$BEN== "BEN20578" & LH_C_B$decimallongitude >= 56.5]<-"MUS" #Mauritius and Rodrigues
- # No usable trade data: left without a trade value, like Europa Island
+ LH_C_B$ISO[LH_C_B$BEN== "BEN20543"]<-"IOT" #Chagos Archipelago: British Indian Ocean Territory (merged with the UK below)
+ # No usable trade data, and not part of another country: left without a trade value
  LH_C_B$ISO[LH_C_B$BEN== "BEN20273"]<- NA #Micronesia (Yap): almost no FSM data in the trade data
  LH_C_B$ISO[LH_C_B$BEN== "BEN20542"]<- NA #Caroline Islands: almost no FSM data in the trade data
- LH_C_B$ISO[LH_C_B$BEN== "BEN20543"]<- NA #Chagos Archipelago: no trade data
- LH_C_B$ISO[LH_C_B$BEN== "BEN20599"]<- NA #Senkaku Islands (uninhabited)
+ LH_C_B$ISO[LH_C_B$BEN== "BEN20599"]<- NA #Senkaku Islands (uninhabited, disputed)
+
+ # Lesser Antilles: the trade table's "LA" only covers the independent islands (Antigua and
+ # Barbuda, Barbados, Dominica, Grenada, Saint Kitts and Nevis, Saint Lucia, Saint Vincent).
+ # Points on the other islands of this Antmaps region get their own territory's code,
+ # using a box of longitude and latitude around each island
+ la_islands <- read.table(header = TRUE, text = "
+   ISO lon_min lon_max lat_min lat_max name
+   GLP -61.85  -61.00  15.80   16.55   Guadeloupe
+   MTQ -61.25  -60.80  14.35   14.90   Martinique
+   BLM -62.92  -62.78  17.85   17.97   Saint_Barthelemy
+   MAF -63.17  -63.05  18.045  18.13   Saint_Martin_French_part_west
+   MAF -63.05  -62.98  18.058  18.13   Saint_Martin_French_part_east
+   SXM -63.17  -63.05  17.98   18.045  Sint_Maarten_Dutch_part_west
+   SXM -63.05  -62.98  17.98   18.058  Sint_Maarten_Dutch_part_east
+   BES -63.30  -62.90  17.45   17.68   Saba_and_Sint_Eustatius
+   BES -68.45  -68.15  12.00   12.35   Bonaire
+   CUW -69.20  -68.70  12.00   12.40   Curacao
+   ABW -70.10  -69.85  12.40   12.65   Aruba
+   VIR -65.10  -64.65  18.25   18.375  Saint_Thomas_and_Saint_John
+   VIR -64.95  -64.55  17.65   17.80   Saint_Croix
+   VGB -64.85  -64.25  18.375  18.80   British_Virgin_Islands
+   VGB -64.65  -64.25  18.25   18.375  British_Virgin_Islands_south_of_Tortola
+   AIA -63.45  -62.90  18.15   18.62   Anguilla
+   MSR -62.27  -62.10  16.65   16.85   Montserrat
+ ")
+ for (k in seq_len(nrow(la_islands))) {
+   on_island <- LH_C_B$BEN %in% "BEN20569" &
+     LH_C_B$decimallongitude >= la_islands$lon_min[k] & LH_C_B$decimallongitude <= la_islands$lon_max[k] &
+     LH_C_B$decimallatitude >= la_islands$lat_min[k] & LH_C_B$decimallatitude < la_islands$lat_max[k]
+   LH_C_B$ISO[on_island] <- la_islands$ISO[k]
+ }
+
+ # Territories that belong to another country and have no trade data of their own for both
+ # periods were merged with their country in the trade table (Trade_HistoricalInterpolated.R),
+ # so their points get the country's code, and its trade (e.g. Reunion -> France)
+ territories_df <- read.csv(territories)
+ owner_of <- setNames(territories_df$owner, territories_df$ISO3)
+ merged <- LH_C_B$ISO %in% names(owner_of) & ! LH_C_B$ISO %in% all_c_year_sumimport$ISO3
+ cat("Points given the trade of the country their territory belongs to:\n")
+ print(table(LH_C_B$ISO[merged]))
+ LH_C_B$ISO[merged] <- unname(owner_of[LH_C_B$ISO[merged]])
 
 
 # check the data
@@ -107,6 +148,8 @@ cat("       -Absences", sum(nrow(LH_C_B[LH_C_B$S == "S2" & LH_C_B$Occurrence == 
 
 # apply trade information
 LH_C_B_PP <- assign_trade(LH_C_B, all_c_year_sumimport)
+cat("\nPoints without a trade value, by country code:\n")
+print(table(LH_C_B_PP$ISO[is.na(LH_C_B_PP$trade)], useNA = "ifany"))
 
 
 write.csv(LH_C_B_PP,  output)

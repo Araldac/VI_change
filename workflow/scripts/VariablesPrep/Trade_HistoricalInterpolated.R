@@ -12,7 +12,8 @@ trade1 <- args[1]
 trade2 <- args[2]
 trade3 <- args[3]
 antmaps_pol <-args[4]
-output <- args[5]
+territories <- args[5] # territories that belong to another country, and that country
+output <- args[6]
 
 pkg <- c("readxl", "countrycode", "sf", "dplyr", "tidyr", "purrr", "pbapply", "zoo")#, "", "", "")
 lapply(pkg, function(x) require(x, quietly = TRUE, character.only = TRUE))
@@ -128,8 +129,9 @@ historical_to_iso3_split <- list(
   # French Oceania → French Polynesia
   "FRAOCEA" = c("PYF"),
   
-  # French West Indies → (Martinique, Guadeloupe) but not saved in 
-  "FRAWINDIES" = c("LA"),
+  # French West Indies → Guadeloupe + Martinique (not separate regions in Antmaps, so split
+  # equally; both are merged with France below anyway, see "Dependent territories")
+  "FRAWINDIES" = c("GLP", "MTQ"),
   
   # Combined French Africa
   "AOFAEF" = c("SEN", "MLI", "MRT", "NER", "BFA", "GIN", "CIV", "BEN", "GAB", "COG", "CAF", "TCD"),
@@ -210,6 +212,8 @@ historical_to_iso3_split <- list(
   "ULSTER" = c("GBR"),  # Northern Ireland → UK
   
   #All islands of the caribbean assign to LA--> Lesser antilles
+  # (Guadeloupe and Martinique are French departments: they are merged with France below,
+  # see "Dependent territories")
   "BRB"=c("LA"),
   "GRD"=c("LA"),
   "VCT"=c("LA"),
@@ -217,8 +221,6 @@ historical_to_iso3_split <- list(
   "DMA"=c("LA"),
   "KNA"=c("LA"),
   "ATG"=c("LA"),
-  "MTQ"=c("LA"),
-  "GLP"=c("LA"),
 
   # Old codes used by TRADHIST that are no longer standard ISO3 codes
   "ROM" = c("ROU"),          # Romania (ISO3 code until 2002)
@@ -513,6 +515,33 @@ bitrademod <- pbapply::pblapply(1:nrow(all_comb), function(i) {
 })
 
 bitrademod <- dplyr::bind_rows(bitrademod)
+
+#### #### Dependent territories #### ####
+# A territory that belongs to another country (e.g. Reunion to France) keeps its own trade
+# only if its data cover both periods, i.e. start by 1970 and reach 2014. Otherwise it is
+# merged with its country for all years: its trade is added to the country's, and its points
+# get the country's trade (add_Trade.R). For example, France reports Reunion's trade as its
+# own from 1997, so Reunion's own data stop in 1996.
+# Trade between a merged territory and its country becomes internal, so it is dropped.
+territories_df <- read.csv(territories)
+owner_of <- setNames(territories_df$owner, territories_df$ISO3)
+
+coverage <- bitrademod %>%
+  filter(iso3_destination %in% names(owner_of), !is.na(FLOW_split), FLOW_split > 0) %>%
+  group_by(iso3_destination) %>%
+  summarise(first_year = min(year), last_year = max(year), .groups = "drop") %>%
+  mutate(owner = unname(owner_of[iso3_destination]),
+         merged = !(first_year <= 1970 & last_year >= 2014))
+cat("\n--- Dependent territories with trade data (merged = merged with their country) ---\n")
+print(as.data.frame(coverage))
+
+# Territories without any trade data are merged too
+to_merge <- setdiff(names(owner_of), coverage$iso3_destination[!coverage$merged])
+merge_code <- function(code) ifelse(code %in% to_merge, unname(owner_of[code]), code)
+bitrademod <- bitrademod %>%
+  mutate(iso3_origin = merge_code(iso3_origin),
+         iso3_destination = merge_code(iso3_destination)) %>%
+  filter(is.na(iso3_origin) | is.na(iso3_destination) | iso3_origin != iso3_destination)
 
 write.csv(bitrademod, output)
 
