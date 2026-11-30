@@ -97,7 +97,9 @@ LH_C_B$ISO[LH_C_B$ISO == "NA"] <- NA
  # Lesser Antilles: the trade table's "LA" only covers the independent islands (Antigua and
  # Barbuda, Barbados, Dominica, Grenada, Saint Kitts and Nevis, Saint Lucia, Saint Vincent).
  # Points on the other islands of this Antmaps region get their own territory's code,
- # using a box of longitude and latitude around each island
+ # using a box of longitude and latitude around each island. Sint Maarten, Saba, Sint Eustatius
+ # and Bonaire get Curacao's code: until 2010 their trade is in the Netherlands Antilles series,
+ # which the trade table gives to Curacao (see Trade_HistoricalInterpolated.R)
  la_islands <- read.table(header = TRUE, text = "
    ISO lon_min lon_max lat_min lat_max name
    GLP -61.85  -61.00  15.80   16.55   Guadeloupe
@@ -105,10 +107,10 @@ LH_C_B$ISO[LH_C_B$ISO == "NA"] <- NA
    BLM -62.92  -62.78  17.85   17.97   Saint_Barthelemy
    MAF -63.17  -63.05  18.045  18.13   Saint_Martin_French_part_west
    MAF -63.05  -62.98  18.058  18.13   Saint_Martin_French_part_east
-   SXM -63.17  -63.05  17.98   18.045  Sint_Maarten_Dutch_part_west
-   SXM -63.05  -62.98  17.98   18.058  Sint_Maarten_Dutch_part_east
-   BES -63.30  -62.90  17.45   17.68   Saba_and_Sint_Eustatius
-   BES -68.45  -68.15  12.00   12.35   Bonaire
+   CUW -63.17  -63.05  17.98   18.045  Sint_Maarten_Dutch_part_west
+   CUW -63.05  -62.98  17.98   18.058  Sint_Maarten_Dutch_part_east
+   CUW -63.30  -62.90  17.45   17.68   Saba_and_Sint_Eustatius
+   CUW -68.45  -68.15  12.00   12.35   Bonaire
    CUW -69.20  -68.70  12.00   12.40   Curacao
    ABW -70.10  -69.85  12.40   12.65   Aruba
    VIR -65.10  -64.65  18.25   18.375  Saint_Thomas_and_Saint_John
