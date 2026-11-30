@@ -52,7 +52,7 @@ lapply(pkg, function(x) require(x, quietly = TRUE, character.only = TRUE))
     ##change anthromes to specific value
     anth_values <- c("11", "12", "21", "22", "23", "24", "31", "32", "33", "34", "41", "42", "43", "51", "52", "53", "54", "61", "62", "63", "70")
     anth_values <- as.numeric(anth_values)
-    lof_values <- c(rep(10,2), 7, 10, 7, 7, 7, 7, 4, 4, 4, 4, 0, 4, 4, 0, 2, 0, 0, 0, 0)
+    lof_values <- c(rep(10,2), 7, 7, 7, 7, 7, 7, 4, 4, 4, 4, 0, 4, 4, 0, 2, 0, 0, 0, 0) # irrigated villages (22): 7 like the other villages
     anth_to_lw <- data.frame(anth_values, lof_values)
 
     #substitue values 
