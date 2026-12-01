@@ -120,7 +120,6 @@ for (sp in species_list) {
     z <- (mean(v2) - mean(v1)) / sqrt(sd(v1)^2 + sd(v2)^2)
     df_zt$z[i] <- z
     df_zt$p_v[i] <- 2 * pnorm(-abs(z))
-    test_label <- "z"
 
     df_zt$Taxa[i] <- sp
     df_zt$Variable[i] <- var_name
@@ -129,21 +128,15 @@ for (sp in species_list) {
     
   }}
 
-# Assume 'p_values' is a vector of your 65 raw p-values, apply the Benjamini-Hochberg correction
-# (controls the false discovery rate). Previous Bonferroni correction kept below for comparison.
+# Benjamini-Hochberg correction of the 65 p-values (controls the false discovery rate)
 adjusted_pBH <- p.adjust(df_zt$p_v, method = "BH")
-#adjusted_pbonf <- p.adjust(df_zt$p_v, method = "bonferroni")
-# Check which are significant at FDR 0.05
-#significant <- adjusted_p > 0.05
 df_zt$p_value <- adjusted_pBH
-#df_zt$p_value <- adjusted_pbonf
 
 #p-values beow 0.001 to < 0.001
 df_zt$p_valueC <- df_zt$p_value
 df_zt$p_valueC[df_zt$p_value < 0.001] <- "< 0.001"
 
-# Check of the z-test assumption: the bootstrap values of each species, variable and period
-# should look roughly bell-shaped
+# Bootstrap values of each species, variable and period
 pdf(paste0(my_path, "/workflow/scripts/Extra/bootstrap_distributions.pdf"), width = 12, height = 30)
 print(
   raw_long %>%
@@ -167,7 +160,7 @@ add_stars <- function(p) {
 df_wide <- df_zt %>%
   mutate(
     #stars = sapply(p_value, add_stars),
-    cell_text = paste0(test_label, " = ", round(z, 2),
+    cell_text = paste0("z = ", round(z, 2),
                        ", p = ", ifelse(p_value < 0.001, "< 0.001", 
                                         round(p_value, 3)) 
                      )#  " ", stars)
@@ -185,15 +178,6 @@ View(df_wide)
 
 # ##Sigficance levels 
 pvals_zt <- as.data.frame(df_zt)
-# pvals_zt$star <- ""
-# pvals_zt$star[pvals_zt$p.value > .05]  <- "ns" #non-significant
-# pvals_zt$star[pvals_zt$p.value<= .05]  <- "s"  #significant
-# 
-# pvals_zt$star <- forcats::fct_relevel(
-#   pvals_zt$star,
-#   "s",
-#   "ns"
-# )
 
 # 
 # #graph of densities
