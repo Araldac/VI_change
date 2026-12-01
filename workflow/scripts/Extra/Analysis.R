@@ -111,13 +111,6 @@ for (sp in species_list) {
       filter(Taxa == sp, Model == "Weighted", Method == "XG", S == "S2") %>%
       dplyr::select(var_name)
     
-    ## Previous approach, kept for comparison: Welch t-test across replicates.
-    ## To use it instead of the z-test, uncomment these 4 lines and comment out the z-test below.
-    # tt <- t.test(sub2, sub1)
-    # df_zt$z[i] <- tt$statistic # t value
-    # df_zt$p_v[i] <- tt$p.value
-    # test_label <- "t"
-
     ## z-test on the bootstrap replicates: the SD of the 100 bootstrap values is the
     ## standard error of each period's estimate (Efron & Tibshirani 1986, 1993), and the
     ## difference between the two independent periods is tested with z = (S2 - S1) / sqrt(SE1^2 + SE2^2)
