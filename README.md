@@ -6,7 +6,7 @@ Explore whether variable importance of drivers of establihsment success in ant s
 
 ## Prerequisites
 See the guidelines in
-[Snakemake installation](https://snakemake.readthedocs.io/en/v7.8.0/tutorial/setup.html)
+[Snakemake installation](https://snakemake.readthedocs.io/en/stable/getting_started/installation.html)
 for Unix-like platforms (Mac OS & Linux) you can also follow these [guidelines](https://github.com/ThibaultLatrille/workshop-snakemake-unil2025)
 
  run this script on the terminal
@@ -21,44 +21,43 @@ conda create --name snakemake
 # Activate the environment "snakemake"
 conda activate snakemake
 # Install snakemake from the Bioconda channel (conda-forge contains dependencies)
-mamba install -c conda-forge -c bioconda snakemake
+# (the workflow was run with Snakemake 9.27.1)
+mamba install -c conda-forge -c bioconda snakemake=9.27.1
 ```
 
 ## Roadmap
 
 - 0. Add the /data folder and add it in the /VI_change folder in your local machine 
-- 1. Obtaining first records csv for each species on script worflow/scripts/VariablesPrerp/Trade_first_records.R
-- 2. "Dry run" to test wether the dependencies of the data, rules and scripts work well run 
+
+  The first-record files (`data/variables/Trade/{sp}_first_records.csv`) were created from `data/variables/Trade/alien_ant_first_records.tsv` with `workflow/scripts/VariablesPrep/Trade_first_records.R`. They are included in the data, so this script only needs to be rerun if the source file changes.
+- 1. "Dry run" to test whether the dependencies of the data, rules and scripts work
   
 ```bash
-  snakemake   --cores 7   --use-conda  --dry-run 
+snakemake -n --cores 4 --use-conda results/species/XGboost/bind_metrics.csv results/species/XGboost/bind_SHAP.csv
 ```
-- 3. Run Snakemake workflow
+- 2. Run Snakemake workflow
 Contains four parts: 
   A_ DatasetPrep: using the occurrences loaded from GBIF for, select alien occurreces, clean, thin and verify that they make sense based on first record data
   B_VariablesPrep: prepare the four variables Climate, Mean Phylogenetic distance, Trade and Human modification
   C_AssignVariables: draw background points. To each occurrence and background point assign the valu for each variable
   D_XGBoost: run algorithm and extract the SHAP values, one model per period and 100 replicates
 
-For running the four parts at once
- ```bash
-snakemake  --cores 10 --use-conda --rerun-triggers mtime
-
-snakemake  --cores 10 --use-conda results/species/XGboost/bind_metrics.csv --rerun-triggers mtime
-
+For running the four parts at once (set `--cores` to the number of cores you want to use)
+```bash
+snakemake --cores 4 --use-conda --keep-going results/species/XGboost/bind_metrics.csv results/species/XGboost/bind_SHAP.csv
 ```
-The "--rerun-triggers mtime " prevents snakemake 
-from rerunning rules due to changes in the software environment (e.g., conda or container definitions)
+`--keep-going` lets the other jobs finish if one of them fails.
 
-For running each part inidivually:
+- 3. Run the analysis and figures
 
-Create a run all function 
- ```bash
-snakemake  --cores 10 --use-conda --rerun-triggers mtime
+Run `workflow/scripts/Extra/Analysis.R` (in RStudio, or with `Rscript workflow/scripts/Extra/Analysis.R` from the repository folder).
 
-snakemake  --cores 10 --use-conda results/species/XGboost/bind_metrics.csv --rerun-triggers mtime
-
+For the SHAP beeswarm plots, create the notebook's environment (only the first time), then open the notebook:
+```bash
+conda env create -f workflow/envs/ShapPlot.yaml
+conda activate ShapPlot
+cd workflow/scripts/Extra
+jupyter notebook ShapPlot.ipynb
 ```
-- 4. Run analysis and figure on Rscript Extra/Analysis.R and ShapBeeswarmPlot on Extra/ShapPlot.ipynb
 
 
