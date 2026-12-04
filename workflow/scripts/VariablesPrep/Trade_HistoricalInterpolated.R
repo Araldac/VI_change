@@ -12,7 +12,8 @@ trade1 <- args[1]
 trade2 <- args[2]
 trade3 <- args[3]
 antmaps_pol <-args[4]
-output <- args[5]
+territories <- args[5] # territories that belong to another country, and that country
+output <- args[6]
 
 pkg <- c("readxl", "countrycode", "sf", "dplyr", "tidyr", "purrr", "pbapply", "zoo")#, "", "", "")
 lapply(pkg, function(x) require(x, quietly = TRUE, character.only = TRUE))
@@ -123,13 +124,14 @@ historical_to_iso3_split <- list(
   
   # French Indochina → Vietnam, Laos, Cambodia
   "INDOCHI" = c("VNM", "LAO", "KHM"),
-  "FRAIND" = c("VNM", "LAO", "KHM"),
+  "FRAIND" = c("IND"),  # French India (Pondicherry, Karikal, Yanam, Mahe, Chandernagore), not Indochina
   
   # French Oceania → French Polynesia
   "FRAOCEA" = c("PYF"),
   
-  # French West Indies → (Martinique, Guadeloupe) but not saved in 
-  "FRAWINDIES" = c("LA"),
+  # French West Indies → Guadeloupe + Martinique (not separate regions in Antmaps, so split
+  # equally; both are merged with France below anyway, see "Dependent territories")
+  "FRAWINDIES" = c("GLP", "MTQ"),
   
   # Combined French Africa
   "AOFAEF" = c("SEN", "MLI", "MRT", "NER", "BFA", "GIN", "CIV", "BEN", "GAB", "COG", "CAF", "TCD"),
@@ -210,6 +212,8 @@ historical_to_iso3_split <- list(
   "ULSTER" = c("GBR"),  # Northern Ireland → UK
   
   #All islands of the caribbean assign to LA--> Lesser antilles
+  # (Guadeloupe and Martinique are French departments: they are merged with France below,
+  # see "Dependent territories")
   "BRB"=c("LA"),
   "GRD"=c("LA"),
   "VCT"=c("LA"),
@@ -217,8 +221,20 @@ historical_to_iso3_split <- list(
   "DMA"=c("LA"),
   "KNA"=c("LA"),
   "ATG"=c("LA"),
-  "MTQ"=c("LA"),
-  "GLP"=c("LA")
+
+  # Old codes used by TRADHIST that are no longer standard ISO3 codes
+  "ROM" = c("ROU"),          # Romania (ISO3 code until 2002)
+  "YAR" = c("YEM"),          # North Yemen (until 1990)
+  "YMD" = c("YEM"),          # South Yemen (until 1990)
+  "HWI" = c("USA"),          # Hawaii (before US statehood)
+  "ANT" = c("CUW"),          # Netherlands Antilles (until 2010), mostly Curacao
+  "GEL" = c("KIR", "TUV"),   # Gilbert and Ellice Islands (until 1976)
+
+  # Yugoslavia: TRADHIST's YUG covers different territories over time, so YUG is
+  # recoded by period before the conversion (see "Yugoslavia" in the Code section)
+  "YUG_SRB" = c("SRB"),                                     # up to 1918: Kingdom of Serbia
+  "YUG_SFRY" = c("SRB", "HRV", "SVN", "BIH", "MKD", "MNE"), # 1919-1991: Yugoslavia
+  "YUG_FRY" = c("SRB", "MNE")                               # from 1992: Serbia and Montenegro
 )
 
 
@@ -388,24 +404,27 @@ convert_historical_to_iso3 <- function(trade_data,
   cat(sprintf("Unique destination codes (ISO3): %d\n", 
               length(unique(result$iso3_destination))))
   
-  # Check for unmapped codes
-  unmapped_origin <- setdiff(
-    unique(trade_data[[origin_col]]),
-    c(names(historical_to_iso3_split), unique(result$iso3_origin))
+  # Check for codes that nothing else can match: after conversion, every code should be a
+  # standard ISO3 code (used for the first records) or an Antmaps code (used for the points)
+  known_codes <- c(countrycode::codelist$iso3c, unique(antmaps_pol$ISO), "LA")
+  converted <- bind_rows(
+    data.frame(code = result$iso3_origin, year = result[[year_col]], flow = result$FLOW_split),
+    data.frame(code = result$iso3_destination, year = result[[year_col]], flow = result$FLOW_split)
   )
-  unmapped_dest <- setdiff(
-    unique(trade_data[[dest_col]]),
-    c(names(historical_to_iso3_split), unique(result$iso3_destination))
-  )
-  
-  if (length(unmapped_origin) > 0) {
-    cat("\n⚠ WARNING: Unmapped origin codes found:\n")
-    print(unmapped_origin)
-  }
-  
-  if (length(unmapped_dest) > 0) {
-    cat("\n⚠ WARNING: Unmapped destination codes found:\n")
-    print(unmapped_dest)
+  unmatched <- converted %>%
+    filter(!is.na(code), !code %in% known_codes) %>%
+    group_by(code) %>%
+    summarise(first_year = min(year), last_year = max(year),
+              share_of_trade_pct = 100 * sum(flow, na.rm = TRUE) / sum(converted$flow, na.rm = TRUE))
+
+  if (nrow(unmatched) > 0) {
+    cat("\n⚠ WARNING: these codes are not standard ISO3 or Antmaps codes, so their trade",
+        "will not be matched to any country. Add them to historical_to_iso3_split:\n")
+    print(as.data.frame(unmatched))
+    warning(sprintf("%d trade codes cannot be matched: %s", nrow(unmatched),
+                    paste(unmatched$code, collapse = ", ")))
+  } else {
+    cat("\n✓ All converted codes are standard ISO3 or Antmaps codes\n")
   }
   
   # Show sample split weights
@@ -425,11 +444,19 @@ convert_historical_to_iso3 <- function(trade_data,
 
 
 #### #### interpolate the NAs with the data before and after #### ####
+# Interpolate by year, separately for each original (historical) country pair, so that
+# historical entities merged into the same ISO3 pair (e.g. Newfoundland and Canada)
+# are not interpolated into each other.
+# Rows are sorted by year first, because the trade table is not in year order.
+# Years before the first or after the last available value stay NA.
 process_pair <- function(data, pair) {
   if (pair[1] != pair[2]) {
     result <- data %>%
       filter(iso3_origin == pair[1], iso3_destination == pair[2]) %>%
-      mutate(FLOW_split = na.approx(FLOW_split, na.rm = FALSE))
+      group_by(original_origin, original_destination) %>%
+      arrange(year, .by_group = TRUE) %>%
+      mutate(FLOW_split = na.approx(FLOW_split, x = year, na.rm = FALSE)) %>%
+      ungroup()
     return(result)
   } else {
     return(NULL)
@@ -448,6 +475,17 @@ bitrade3 <- read_excel(trade3)
 
 #join th three datasets
 all_bitrade<-rbind(bitrade1[,1:6], bitrade2, bitrade3)
+
+#### #### Yugoslavia #### ####
+# TRADHIST's YUG means the Kingdom of Serbia up to 1918, Yugoslavia from 1919 to 1991, and
+# Serbia and Montenegro from 1992 (TRADHIST has almost no YUG data after 2009).
+# Recode it by period so each period is split among the right successors.
+yug_period <- function(code, year) {
+  ifelse(code != "YUG", code,
+         ifelse(year <= 1918, "YUG_SRB", ifelse(year <= 1991, "YUG_SFRY", "YUG_FRY")))
+}
+all_bitrade$iso_o <- yug_period(all_bitrade$iso_o, all_bitrade$year)
+all_bitrade$iso_d <- yug_period(all_bitrade$iso_d, all_bitrade$year)
 
 #### #### convert dataset to current iso #### #### 
 trade_iso3 <- convert_historical_to_iso3(
@@ -477,6 +515,33 @@ bitrademod <- pbapply::pblapply(1:nrow(all_comb), function(i) {
 })
 
 bitrademod <- dplyr::bind_rows(bitrademod)
+
+#### #### Dependent territories #### ####
+# A territory that belongs to another country (e.g. Reunion to France) keeps its own trade
+# only if its data cover both periods, i.e. start by 1970 and reach 2014. Otherwise it is
+# merged with its country for all years: its trade is added to the country's, and its points
+# get the country's trade (add_Trade.R). For example, France reports Reunion's trade as its
+# own from 1997, so Reunion's own data stop in 1996.
+# Trade between a merged territory and its country becomes internal, so it is dropped.
+territories_df <- read.csv(territories)
+owner_of <- setNames(territories_df$owner, territories_df$ISO3)
+
+coverage <- bitrademod %>%
+  filter(iso3_destination %in% names(owner_of), !is.na(FLOW_split), FLOW_split > 0) %>%
+  group_by(iso3_destination) %>%
+  summarise(first_year = min(year), last_year = max(year), .groups = "drop") %>%
+  mutate(owner = unname(owner_of[iso3_destination]),
+         merged = !(first_year <= 1970 & last_year >= 2014))
+cat("\n--- Dependent territories with trade data (merged = merged with their country) ---\n")
+print(as.data.frame(coverage))
+
+# Territories without any trade data are merged too
+to_merge <- setdiff(names(owner_of), coverage$iso3_destination[!coverage$merged])
+merge_code <- function(code) ifelse(code %in% to_merge, unname(owner_of[code]), code)
+bitrademod <- bitrademod %>%
+  mutate(iso3_origin = merge_code(iso3_origin),
+         iso3_destination = merge_code(iso3_destination)) %>%
+  filter(is.na(iso3_origin) | is.na(iso3_destination) | iso3_origin != iso3_destination)
 
 write.csv(bitrademod, output)
 

@@ -11,9 +11,11 @@
 args <- commandArgs(trailingOnly = TRUE)
 historicalTrade <- args[1]
 firstRecord_Countries <- args[2]
-firstRecord_date <- args[3]
+firstRecord_date <- args[3] # not used any more: native countries count from first_trade_year
 nativeCountries <- args[4]
 output <- args[5] 
+
+first_trade_year <- 1827 # trade data are available from 1827
 
 library(devtools)
 #install.packages("MazamaSpatialUtils", repos = "http://cran.us.r-project.org")
@@ -28,14 +30,16 @@ lapply(pkg, function(x) require(x, quietly = TRUE, character.only = TRUE))
 
 #### #### Sum imports from countries where the species is present  #### ####
 
-sum_import<-function(data, iso3_first_records, ISOcountry, min_year=max(firstRecord_date,1827), max_year=2014){
+sum_import<-function(data, iso3_first_records, ISOcountry, min_year=first_trade_year, max_year=2014){
   year_sumimport <- data.frame(ISO3= character(), year=numeric(), Sum=numeric(),stringsAsFactors = FALSE )
 
-  c_w_lh <- c() #countries with the species present
+  #countries with the species present: start with the native range and all records
+  #dated up to min_year (records before the first year of trade data count from that year)
+  c_w_lh <- iso3_first_records$iso3[as.numeric(iso3_first_records$FirstRecord) <= min_year]
   
   for (y in min_year:max_year){
     
-    if (y %in% iso3_first_records$FirstRecord) {
+    if (y > min_year && y %in% iso3_first_records$FirstRecord) {
       new_iso3 <- iso3_first_records$iso3[iso3_first_records$FirstRecord == y]
       c_w_lh <- c(c_w_lh, new_iso3)
       #print(paste("Year:", y, "Added:", paste(new_iso3, collapse = ", ")))
@@ -43,8 +47,10 @@ sum_import<-function(data, iso3_first_records, ISOcountry, min_year=max(firstRec
     
   
  
+    # imports of year y only, from countries where the species is present
     all_t <- sum(data %>%
-                filter(iso3_origin %in% c_w_lh,
+                filter(year == y,
+                      iso3_origin %in% c_w_lh,
                       iso3_destination == ISOcountry,
                       !is.na(FLOW_split)) %>%
                 pull(FLOW_split),
@@ -91,7 +97,7 @@ sum_import<-function(data, iso3_first_records, ISOcountry, min_year=max(firstRec
 
 #### #### load dataset #### ####
 cat("loading datasets \n")
-first_records <- read.csv(firstRecord_Countries, sep=",")
+first_records <- read.csv(firstRecord_Countries, sep=",", na.strings = "") # keep Namibia's ISO2 code "NA"
 head(first_records)
 HistTrade <- read.csv(historicalTrade)
 
@@ -100,14 +106,21 @@ first_records$ISO2 <- first_records$Region
 }
 #### #### prepare first occurrences document #### ####
 
-#If Namibia is present count it as NA not <NA> 
-#first_records$ISO2[is.na(first_records$ISO2)] <- "NA"
+#Namibia ("NA") is kept as text by na.strings = "" above; only truly missing codes are dropped
 first_records <- first_records %>% tidyr::drop_na(ISO2)
 
 cat("select only firsts records in mainland not in islands \n ")
 #select only firsts records in mainland not in islands
 iso2_first_records<-first_records[nchar(first_records$ISO2) == 2,]
 iso2_first_records$iso3 <- countrycode::countrycode(iso2_first_records$ISO2, origin="iso2c", destination="iso3c")
+#The trade table merges these islands into "LA" (Lesser Antilles, as in Antmaps; see
+#Trade_HistoricalInterpolated.R), so a first record on any of them makes "LA" a source
+lesser_antilles <- c("BRB", "GRD", "VCT", "LCA", "DMA", "KNA", "ATG")
+iso2_first_records$iso3[iso2_first_records$iso3 %in% lesser_antilles] <- "LA"
+#Territories merged with their country in the trade table (e.g. Reunion, Guadeloupe,
+#Puerto Rico; see config/dependent_territories.csv) have no trade rows of their own any more,
+#so their first records and native ranges add no source, like the island records dropped above
+#(e.g. Azores): they don't make the whole country a source
 #iso2_first_records$iso3<-iso2ToIso3(iso2_first_records$ISO2) # add iso 2 columns
 #iso3_first_records<-iso2_first_records[3:4]#just select year and country code
 iso3_first_records <- iso2_first_records %>% select(iso3, FirstRecord)
@@ -117,11 +130,11 @@ head(iso3_first_records)
 nativeCountries <- strsplit(nativeCountries, " +")
 nativeCountries<-unlist(nativeCountries)
 
-cat("Native countries : ", nativeCountries, " first date : ", firstRecord_date, "\n")
-#Set Native area as frist record as the first record date  
+cat("Native countries : ", nativeCountries, " counted from : ", first_trade_year, "\n")
+#Native range counts from the first year of trade data, for all species
 for (i in 1:length(nativeCountries)){
-  print(c(firstRecord_date, nativeCountries[i]))
-    iso3_first_records[nrow(iso3_first_records) + 1, ] <- c(firstRecord_date, nativeCountries[i])
+  print(c(first_trade_year, nativeCountries[i]))
+  iso3_first_records[nrow(iso3_first_records) + 1, ] <- c(nativeCountries[i], first_trade_year)
 
 }
 
