@@ -42,6 +42,15 @@ data_path_metrics   <- "/results/species/XGboost/bind_metrics.csv"
 
 comp_cols<- c("MPD", "PCA_1", "PCA_2", "trade", "HM")
 
+# Species names shown on the figures (the rest of the workflow keeps the old names)
+fig_names <- c("Wasmannia auropunctata" = "Allomerus auropunctatus")
+fig_name <- function(x) {
+  x <- as.character(x)
+  renamed <- x %in% names(fig_names)
+  x[renamed] <- fig_names[x[renamed]]
+  x
+}
+
 ############################
 # ## 2) Charge data     ####
 ############################
@@ -141,6 +150,7 @@ pdf(paste0(my_path, "/workflow/scripts/Extra/bootstrap_distributions.pdf"), widt
 print(
   raw_long %>%
     filter(Model == "Weighted", Method == "XG") %>%
+    mutate(Taxa = fig_name(Taxa)) %>%
     ggplot(aes(x = Values, fill = S)) +
     geom_histogram(bins = 20, alpha = 0.6, position = "identity") +
     facet_wrap(~ Taxa + Variable, scales = "free", ncol = 5) +
@@ -228,6 +238,8 @@ raw_long_S2$V_name <- forcats::fct_relevel(raw_long_S2$V_name ,
   "Human Modification","Trade","PCA_1","PCA_2"
 )
 
+# species names shown on the figure
+raw_long_S2 <- raw_long_S2 %>% ungroup() %>% mutate(Taxa = fig_name(Taxa))
 
 #set palette
 palette8 <- c(
@@ -392,6 +404,10 @@ df<- df %>% filter(! is.na(Taxa))
 df$S_unique <- as.factor(df$S_unique)
 
 all_coords_ben <- all_coords_ben %>% arrange(desc(S_new))
+
+# species names shown on the maps
+all_coords_ben$Taxa <- fig_name(all_coords_ben$Taxa)
+all_coords$Taxa <- fig_name(all_coords$Taxa)
 
 # #change projection antmaps_pol
 # antmaps_pol_R <- st_transform(antmaps_pol, "+proj=robin +lon_0=0 +x_0=0 +y_0=0 +datum=WGS84 +units=m +no_defs")
